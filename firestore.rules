@@ -1,0 +1,233 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Primitives ----------
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Authorized shop Gmail accounts (all lowercase).
+    // Only these verified Google accounts can read or write vouchers and counters.
+    function allowedEmails() {
+      return [
+        'flameak123@gmail.com',
+        'arkarmin6820@gmail.com',
+        'eieimonkhine230898@gmail.com',
+        'ariel682023@gmail.com'
+      ];
+    }
+
+    function isAuthorizedUser() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in allowedEmails();
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(dateKey) {
+      return dateKey is string
+        && dateKey.size() == 6
+        && dateKey.matches('^\\d{6}$');
+    }
+
+    // ---------- Validation Blueprints ----------
+
+    function isValidVoucherItem(item) {
+      return item is map
+        && item.keys().hasAll(['name', 'qty', 'price', 'amount'])
+        && item.keys().hasOnly(['name', 'qty', 'price', 'amount'])
+        && item.name is string
+        && item.name.size() >= 1
+        && item.name.size() <= 150
+        && item.qty is number
+        && item.qty >= 1
+        && item.qty <= 9999
+        && item.price is number
+        && item.price >= 0
+        && item.price <= 100000000
+        && item.amount is number
+        && item.amount == item.qty * item.price;
+    }
+
+    function isValidVoucher(data) {
+      return data.keys().hasAll([
+          'voucherNo',
+          'voucherDate',
+          'customerName',
+          'customerPhone',
+          'customerAddress',
+          'items',
+          'total',
+          'deposit',
+          'balance',
+          'remark',
+          'createdByUid',
+          'createdByEmail',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'voucherNo',
+          'voucherDate',
+          'customerName',
+          'customerPhone',
+          'customerAddress',
+          'items',
+          'total',
+          'deposit',
+          'balance',
+          'remark',
+          'createdByUid',
+          'createdByEmail',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.voucherNo is string
+        && data.voucherNo.size() >= 5
+        && data.voucherNo.size() <= 32
+        && data.voucherNo.matches('^[A-Z0-9-]+$')
+        && data.voucherDate is string
+        && data.voucherDate.size() == 10
+        && data.voucherDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.customerName is string
+        && data.customerName.size() >= 1
+        && data.customerName.size() <= 120
+        && data.customerPhone is string
+        && data.customerPhone.size() >= 1
+        && data.customerPhone.size() <= 60
+        && data.customerAddress is string
+        && data.customerAddress.size() >= 1
+        && data.customerAddress.size() <= 400
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 30
+        && isValidVoucherItem(data.items[0])
+        && data.total is number
+        && data.total >= 0
+        && data.total <= 1000000000
+        && data.deposit is number
+        && data.deposit >= 0
+        && data.deposit <= data.total
+        && data.balance is number
+        && data.balance == data.total - data.deposit
+        && data.remark is string
+        && data.remark.size() <= 500
+        && data.createdByUid is string
+        && data.createdByUid.size() >= 1
+        && data.createdByUid.size() <= 128
+        && data.createdByEmail is string
+        && data.createdByEmail.size() >= 3
+        && data.createdByEmail.size() <= 200
+        && data.updatedByUid is string
+        && data.updatedByUid.size() >= 1
+        && data.updatedByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCounter(data) {
+      return data.keys().hasAll(['dateKey', 'seq', 'updatedAt'])
+        && data.keys().hasOnly(['dateKey', 'seq', 'updatedAt'])
+        && isValidDateKey(data.dateKey)
+        && data.seq is int
+        && data.seq >= 1
+        && data.seq <= 99999
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- Vouchers Collection ----------
+
+    match /vouchers/{voucherId} {
+      allow get: if isAuthorizedUser() && isValidId(voucherId);
+
+      // Enforces verified allowlisted Gmail accounts directly in security rules
+      allow list: if isAuthorizedUser();
+
+      allow create: if isAuthorizedUser()
+        && isValidId(voucherId)
+        && isValidVoucher(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdByEmail == request.auth.token.email.lower()
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAuthorizedUser()
+        && isValidId(voucherId)
+        && isValidVoucher(incoming())
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'voucherDate',
+            'customerName',
+            'customerPhone',
+            'customerAddress',
+            'items',
+            'total',
+            'deposit',
+            'balance',
+            'remark',
+            'updatedByUid',
+            'updatedAt'
+          ])
+          && incoming().voucherNo == existing().voucherNo
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdByEmail == existing().createdByEmail
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time
+        );
+
+      allow delete: if isAuthorizedUser() && isValidId(voucherId);
+    }
+
+    // ---------- Daily Voucher Number Counters ----------
+
+    match /counters/{dateKey} {
+      allow get: if isAuthorizedUser() && isValidDateKey(dateKey);
+
+      allow list: if false;
+
+      allow create: if isAuthorizedUser()
+        && isValidDateKey(dateKey)
+        && isValidCounter(incoming())
+        && incoming().dateKey == dateKey
+        && incoming().seq == 1
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAuthorizedUser()
+        && isValidDateKey(dateKey)
+        && isValidCounter(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['seq', 'updatedAt'])
+        && incoming().dateKey == existing().dateKey
+        && incoming().seq == existing().seq + 1
+        && incoming().updatedAt == request.time;
+
+      allow delete: if false;
+    }
+  }
+}

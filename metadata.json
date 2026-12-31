@@ -1,0 +1,6 @@
+{
+  "name": "AE Online Shop ဘောက်ချာ",
+  "description": "AE Online Shop အတွက် မြန်မာဘာသာ အရောင်းဘောက်ချာနှင့် ပို့ဆောင်ရေးစာရွက် ထုတ်ယူမှတ်တမ်းတင် စနစ်။",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

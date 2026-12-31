@@ -1,0 +1,169 @@
+{
+  "entities": {
+    "VoucherItem": {
+      "title": "VoucherItem",
+      "description": "A single line item inside an AE Online Shop voucher.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150,
+          "description": "Product name."
+        },
+        "qty": {
+          "type": "number",
+          "description": "Item quantity (1 to 9999)."
+        },
+        "price": {
+          "type": "number",
+          "description": "Unit price in MMK (0 to 100000000)."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Line total in MMK (qty * price)."
+        }
+      },
+      "required": ["name", "qty", "price", "amount"]
+    },
+    "Voucher": {
+      "title": "Voucher",
+      "description": "An AE Online Shop sale and delivery voucher record.",
+      "type": "object",
+      "properties": {
+        "voucherNo": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9-]+$",
+          "description": "Unique auto-generated voucher number (e.g. AE-261230-0001)."
+        },
+        "voucherDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Voucher date in YYYY-MM-DD (Asia/Yangon)."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Customer full name."
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Customer phone number(s) normalized to ASCII digits."
+        },
+        "customerAddress": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "description": "Customer delivery address."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded array of 1 to 30 VoucherItem objects."
+        },
+        "total": {
+          "type": "number",
+          "description": "Total amount in MMK."
+        },
+        "deposit": {
+          "type": "number",
+          "description": "Deposit (စရံငွေ) paid in MMK."
+        },
+        "balance": {
+          "type": "number",
+          "description": "Remaining balance (total - deposit) in MMK."
+        },
+        "remark": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional order/delivery remark."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the creator."
+        },
+        "createdByEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "Lowercase verified email of the creator."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the last updater."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "voucherNo",
+        "voucherDate",
+        "customerName",
+        "customerPhone",
+        "customerAddress",
+        "items",
+        "total",
+        "deposit",
+        "balance",
+        "remark",
+        "createdByUid",
+        "createdByEmail",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyCounter": {
+      "title": "DailyCounter",
+      "description": "Atomic sequential counter per day (YYMMDD) for unique voucher numbering.",
+      "type": "object",
+      "properties": {
+        "dateKey": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^\\d{6}$",
+          "description": "6-digit YYMMDD date key."
+        },
+        "seq": {
+          "type": "number",
+          "description": "Monotonically increasing voucher sequence number for the day."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last incremented."
+        }
+      },
+      "required": ["dateKey", "seq", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/vouchers/{voucherId}": {
+      "schema": { "$ref": "#/entities/Voucher" },
+      "description": "AE Online Shop vouchers, accessible only to verified allowlisted Gmail accounts."
+    },
+    "/counters/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyCounter" },
+      "description": "Daily sequential counter documents for generating unique voucher numbers across devices."
+    }
+  }
+}
